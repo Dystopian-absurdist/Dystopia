@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dystopia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0817;--panel:#160e26;--line:#3b2a63;--tx:#d9cfee;--dim:#8c7bb5;--hot:#ff2e6e;--cy:#39e6ff;--gold:#e8b94a;--sq1:#6d5a9c;--sq2:#1e1438}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;color:var(--tx);font:20px/1.3 'Pixelify Sans',monospace;padding:env(safe-area-inset-top) 14px 28px;min-height:100vh;
+background:radial-gradient(ellipse at 50% -10%,rgba(255,46,110,.28),transparent 60%),linear-gradient(rgba(91,60,160,.12) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,rgba(91,60,160,.12) 1px,transparent 1px) 0 0/24px 24px,var(--bg)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:repeating-linear-gradient(0deg,rgba(0,0,0,.3) 0 2px,transparent 2px 4px)}
+main{max-width:460px;margin:0 auto}
+h1{font:400 24px 'Press Start 2P',monospace;color:var(--cy);margin:26px 0 8px;letter-spacing:2px;text-shadow:3px 3px 0 var(--hot);animation:fl .9s steps(1) 1}
+@keyframes fl{0%{opacity:0}10%{opacity:1}20%{opacity:.2}30%{opacity:1}45%{opacity:.4}60%,100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){h1{animation:none}}
+.sub{color:var(--dim);margin:0 0 18px}
+button,input{font:inherit;border:3px solid var(--line);background:#0a0612;color:var(--cy);padding:9px 12px}
+button{cursor:pointer;background:var(--hot);color:#16020a;border-color:#000;box-shadow:4px 4px 0 #6b0f30;font-weight:700}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #6b0f30}
+button.g{background:var(--panel);color:var(--cy);border-color:var(--cy);box-shadow:4px 4px 0 #0b3a44}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row input{flex:1;min-width:0}
+.box{background:var(--panel);border:3px solid var(--line);box-shadow:4px 4px 0 #000;padding:8px 12px;margin:16px 0;max-height:260px;overflow:auto}
+.lb div{display:flex;gap:10px;padding:3px 0;border-bottom:2px dashed var(--line)}.lb b{width:34px;color:var(--gold);font-weight:400}.lb span{flex:1}.lb i{color:var(--cy);font-style:normal}
+.me,.me b,.me i{color:var(--hot)!important}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:4px solid #000;box-shadow:0 0 0 4px var(--line),0 0 26px rgba(57,230,255,.3);margin:18px 0;user-select:none}
+#bd div{position:relative;display:flex;align-items:center;justify-content:center;font-size:min(9vw,40px);cursor:pointer;line-height:1}
+.l{background:var(--sq1)}.d{background:var(--sq2)}.s{box-shadow:inset 0 0 0 3px var(--cy)}
+.t:after{content:"";position:absolute;width:24%;height:24%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.pw{color:#f4e9c8;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
+.pb{color:var(--hot);text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
+.st{color:var(--gold);min-height:26px}
+</style></head><body><main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const wsu=p=>new WebSocket((location.protocol=='https:'?'wss':'ws')+'://'+location.host+p);
+let nm=localStorage.nm||'',tk=localStorage.tk||(localStorage.tk=crypto.randomUUID()),hub,rm,ch,seat=null,pl={},sel=null,sent=0,rows=[],hchat=[],mv=[];
+const G={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+
+function gate(msg){
+  app.innerHTML=`<h1>Dystopia</h1><p class="sub">Pick a name. It stays yours on this device.</p>
+  <div class="row"><input id="n" maxlength="12" placeholder="Your name" value="${esc(nm)}" autocomplete="off"><button id="go">Enter</button></div>
+  <p class="st" id="er">${msg?esc(msg):''}</p>`;
+  const go=()=>{nm=$('#n').value.trim();if(nm)connect()};
+  $('#go').onclick=go;$('#n').onkeydown=e=>e.key=='Enter'&&go();
+}
+function connect(){
+  hub=wsu('/ws/hub');
+  hub.onopen=()=>hub.send(JSON.stringify({t:'hello',name:nm,token:tk}));
+  hub.onclose=()=>setTimeout(()=>nm&&connect(),2000);
+  hub.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t=='err'){nm='';localStorage.removeItem('nm');hub.onclose=null;gate(m.x)}
+    else if(m.t=='ok'){localStorage.nm=nm;route()}
+    else if(m.t=='board'){rows=m.rows;drawLb()}
+    else if(m.t=='chat'){hchat.push(m);drawChat('#gcb',hchat)}};
+}
+const send=(w,o)=>w&&w.readyState==1&&w.send(JSON.stringify(o));
+function drawLb(){const el=$('#lb');if(!el)return;
+  el.innerHTML=rows.length?rows.map((r,i)=>`<div class="${r.n==nm?'me':''}"><b>${i+1}</b><span>${esc(r.n)}</span><i>${r.e}</i></div>`).join(''):'<p class="st">No ranked games yet. Win the first one.</p>'}
+function drawChat(id,list){const el=$(id);if(!el)return;
+  el.innerHTML=list.slice(-50).map(c=>`<div><b>${esc(c.n)}</b> ${esc(c.x)}</div>`).join('');el.scrollTop=1e9}
+function chatBar(id,fn){return `<div class="box" id="${id}" style="max-height:140px"></div><div class="row"><input id="${id}i" maxlength="200" placeholder="Say something"><button class="g" id="${id}b">Send</button></div>`}
+function wireChat(id,fn){const f=()=>{const v=$('#'+id+'i').value.trim();if(v){fn(v);$('#'+id+'i').value=''}};$('#'+id+'b').onclick=f;$('#'+id+'i').onkeydown=e=>e.key=='Enter'&&f()}
+
+function route(){
+  if(rm){rm.onclose=null;rm.close();rm=null}
+  const h=location.hash.slice(1);
+  h.startsWith('r')?game(h):lobby();
+}
+function lobby(){
+  app.innerHTML=`<h1>Dystopia</h1><p class="sub">Playing as <span class="me">${esc(nm)}</span>. Top 100 by chess rating.</p>
+  <button id="new">New chess game</button>
+  <div class="box lb" id="lb" style="max-height:300px"></div>${chatBar('gc')}`;
+  $('#new').onclick=()=>location.hash='r'+Math.random().toString(36).slice(2,7);
+  wireChat('gc',x=>send(hub,{t:'chat',x}));drawLb();drawChat('#gcb',hchat);
+}
+function game(id){
+  ch=new Chess();seat=null;sel=null;sent=0;mv=[];pl={};
+  app.innerHTML=`<h1>The Board</h1><div class="st" id="st">Connecting…</div><div id="bd"></div>
+  <div class="row"><button class="g" id="share">Copy invite link</button><button class="g" id="rs">Resign</button><button class="g" id="bk">Lobby</button></div>${chatBar('rc')}`;
+  $('#bk').onclick=()=>location.hash='';
+  $('#share').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>$('#share').textContent='Copied');
+  $('#rs').onclick=()=>confirm('Resign this game?')&&send(rm,{t:'resign'});
+  const rc=[];wireChat('rc',x=>send(rm,{t:'chat',n:nm,x}));
+  rm=wsu('/ws/room/'+id);
+  rm.onopen=()=>send(rm,{t:'hello',name:nm,token:tk});
+  rm.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t=='you')seat=m.seat;
+    else if(m.t=='state'){pl=m.pl;mv=m.mv;ch=new Chess();mv.forEach(x=>ch.move(x));sel=null;draw();checkEnd(m.done)}
+    else if(m.t=='chat'){rc.push(m);drawChat('#rcb',rc)}
+    else if(m.t=='end'){const t=m.rt?(seat=='w'?m.rt.a:seat=='b'?m.rt.b:null):null;
+      $('#st').textContent=(m.r=='d'?'Draw.':(m.r==seat?'You won.':seat?'You lost.':(m.r=='w'?'White':'Black')+' won.'))+(t?` Rating ${t[0]} → ${t[1]}`:'')}};
+}
+function checkEnd(done){
+  if(done||sent||!seat||!ch.game_over())return;sent=1;
+  send(rm,{t:'over',r:ch.in_checkmate()?(ch.turn()=='w'?'b':'w'):'d'});
+}
+function draw(){
+  const bd=$('#bd');if(!bd)return;
+  const flip=seat=='b',b=ch.board(),tg=sel?ch.moves({square:sel,verbose:true}).map(m=>m.to):[];
+  let h='';
+  for(let i=0;i<64;i++){
+    const r=flip?7-(i>>3):i>>3,c=flip?7-(i&7):i&7,sq='abcdefgh'[c]+(8-r),p=b[r][c];
+    h+=`<div data-s="${sq}" class="${(r+c)%2?'d':'l'}${sel==sq?' s':''}${tg.includes(sq)?' t':''}">${p?`<span class="${p.color=='w'?'pw':'pb'}">${G[p.type]}</span>`:''}</div>`;
+  }
+  bd.innerHTML=h;
+  const full=pl.w&&pl.b,turn=ch.turn(),over=ch.game_over();
+  $('#st').textContent=!full?'Waiting for an opponent. Send them the invite link.':over?'Game over.':
+    `${pl.w} vs ${pl.b}. ${turn==seat?'Your move.':seat?'Their move.':(turn=='w'?'White':'Black')+' to move.'}${ch.in_check()?' Check.':''}`;
+}
+$('#app').addEventListener('click',e=>{
+  const d=e.target.closest('#bd div');if(!d||!ch||!seat||ch.turn()!=seat||!pl.w||!pl.b||ch.game_over())return;
+  const sq=d.dataset.s,p=ch.get(sq);
+  if(sel&&sel!=sq){const m=ch.move({from:sel,to:sq,promotion:'q'});
+    if(m){ch.undo();send(rm,{t:'move',m:{from:sel,to:sq,promotion:'q'}});sel=null;return}}
+  sel=p&&p.color==seat?sq:null;draw();
+});
+addEventListener('hashchange',()=>nm&&hub&&hub.readyState==1&&route());
+nm&&localStorage.nm?connect():gate();
+</script></body></html>
