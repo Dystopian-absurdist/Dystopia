@@ -4,6 +4,7 @@ export default {
     const p = new URL(req.url).pathname.split('/');
     if (p[1] !== 'ws') return new Response('Not found', { status: 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
+    if (p[2] === 'wall') return env.WALL.get(env.WALL.idFromName('wall')).fetch(req);
     const ns = p[2] === 'hub' ? env.HUB : env.ROOM;
     return ns.get(ns.idFromName(p[2] === 'hub' ? 'hub' : (p[3] || 'x').slice(0, 20))).fetch(req);
   }
@@ -110,5 +111,35 @@ export class Room {
       game: 'chess', a: this.pl.w, b: this.pl.b, score: r === 'w' ? 1 : r === 'b' ? 0 : 0.5 }) });
     const x = await res.json().catch(() => ({}));
     this.bc({ t: 'end', r, rt: x.ok ? x : null }); this.bc(this.snap());
+  }
+}
+
+// Shared pixel wall: 256x256, 16 colours (index 0 = empty), one pixel per device every 5s
+const W = 256, COOL = 5000;
+export class Wall {
+  constructor(state) {
+    this.s = state; this.socks = new Set(); this.last = {}; this.t = null;
+    this.ready = state.blockConcurrencyWhile(async () => {
+      const b = await state.storage.get('b');
+      this.b = b ? new Uint8Array(b) : new Uint8Array(W * W);
+    });
+  }
+  async fetch() {
+    await this.ready;
+    const [c, s] = Object.values(new WebSocketPair());
+    s.accept(); this.socks.add(s); s.send(this.b);
+    s.addEventListener('message', e => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      const k = String(m.token || '').slice(0, 40), now = Date.now();
+      const x = m.x | 0, y = m.y | 0, col = m.c | 0;
+      if (!k || x < 0 || y < 0 || x >= W || y >= W || col < 0 || col > 15) return;
+      if (now - (this.last[k] || 0) < COOL) return send(s, { t: 'cd', ms: COOL - (now - this.last[k]) });
+      this.last[k] = now; this.b[y * W + x] = col;
+      const j = JSON.stringify({ t: 'p', x, y, c: col });
+      for (const o of this.socks) { try { o.send(j); } catch (e) {} }
+      if (!this.t) this.t = setTimeout(() => { this.t = null; this.s.storage.put('b', this.b); }, 5000);
+    });
+    s.addEventListener('close', () => this.socks.delete(s));
+    return new Response(null, { status: 101, webSocket: c });
   }
 }
