@@ -54,7 +54,7 @@ function connect(){
     if(m.t=='err'){nm='';localStorage.removeItem('nm');hub.onclose=null;gate(m.x)}
     else if(m.t=='ok'){localStorage.nm=nm;route()}
     else if(m.t=='board'){rows=m.rows;drawLb()}
-    else if(m.t=='chat'){hchat.push(m);drawChat('#gcb',hchat)}};
+    else if(m.t=='chat'){hchat.push(m);drawChat('#gc',hchat)}};
 }
 const send=(w,o)=>w&&w.readyState==1&&w.send(JSON.stringify(o));
 function drawLb(){const el=$('#lb');if(!el)return;
@@ -74,7 +74,7 @@ function lobby(){
   <button id="new">New chess game</button>
   <div class="box lb" id="lb" style="max-height:300px"></div>${chatBar('gc')}`;
   $('#new').onclick=()=>location.hash='r'+Math.random().toString(36).slice(2,7);
-  wireChat('gc',x=>send(hub,{t:'chat',x}));drawLb();drawChat('#gcb',hchat);
+  wireChat('gc',x=>send(hub,{t:'chat',x}));drawLb();drawChat('#gc',hchat);
 }
 function game(id){
   ch=new Chess();seat=null;sel=null;sent=0;mv=[];pl={};
@@ -89,7 +89,7 @@ function game(id){
   rm.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.t=='you')seat=m.seat;
     else if(m.t=='state'){pl=m.pl;mv=m.mv;ch=new Chess();mv.forEach(x=>ch.move(x));sel=null;draw();checkEnd(m.done)}
-    else if(m.t=='chat'){rc.push(m);drawChat('#rcb',rc)}
+    else if(m.t=='chat'){rc.push(m);drawChat('#rc',rc)}
     else if(m.t=='end'){const t=m.rt?(seat=='w'?m.rt.a:seat=='b'?m.rt.b:null):null;
       $('#st').textContent=(m.r=='d'?'Draw.':(m.r==seat?'You won.':seat?'You lost.':(m.r=='w'?'White':'Black')+' won.'))+(t?` Rating ${t[0]} → ${t[1]}`:'')}};
 }
