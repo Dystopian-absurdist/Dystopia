@@ -31,7 +31,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .pw{color:#f4e9c8;text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
 .pb{color:var(--hot);text-shadow:2px 0 #000,-2px 0 #000,0 2px #000,0 -2px #000}
 .st{color:var(--gold);min-height:26px}
-</style></head><body><main id="app"></main>
+.cm b{margin-right:8px}.cm span{color:#efe9ff}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:8;opacity:.55;background-image:radial-gradient(2px 2px at 20% 80%,var(--hot),transparent),radial-gradient(2px 2px at 60% 90%,var(--cy),transparent),radial-gradient(2px 2px at 85% 70%,var(--gold),transparent),radial-gradient(2px 2px at 40% 60%,var(--hot),transparent);background-size:320px 420px;animation:up 16s linear infinite}
+@keyframes up{to{background-position:0 -420px}}
+@media(prefers-reduced-motion:reduce){body:after{animation:none}}
+#wv{overflow:auto;max-height:58vh;border:4px solid #000;box-shadow:0 0 0 4px var(--line);margin:10px 0;background:#000}
+#cv{display:block;image-rendering:pixelated;cursor:crosshair}
+#pal{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:12px 0}
+#pal i{aspect-ratio:1;border:3px solid #000}#pal i.on{border-color:var(--cy);box-shadow:0 0 0 2px #000}
+#mu{position:fixed;top:10px;right:10px;z-index:10;padding:5px 9px;font-size:15px}
+</style></head><body><button class="g" id="mu">Music: off</button><main id="app"></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -59,20 +68,23 @@ function connect(){
 const send=(w,o)=>w&&w.readyState==1&&w.send(JSON.stringify(o));
 function drawLb(){const el=$('#lb');if(!el)return;
   el.innerHTML=rows.length?rows.map((r,i)=>`<div class="${r.n==nm?'me':''}"><b>${i+1}</b><span>${esc(r.n)}</span><i>${r.e}</i></div>`).join(''):'<p class="st">No ranked games yet. Win the first one.</p>'}
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 function drawChat(id,list){const el=$(id);if(!el)return;
-  el.innerHTML=list.slice(-50).map(c=>`<div><b>${esc(c.n)}</b> ${esc(c.x)}</div>`).join('');el.scrollTop=1e9}
+  el.innerHTML=list.slice(-50).map(c=>`<div class="cm"><b style="color:hsl(${hue(c.n)} 90% 68%)">${esc(c.n)}</b><span>${esc(c.x)}</span></div>`).join('');el.scrollTop=1e9}
 function chatBar(id,fn){return `<div class="box" id="${id}" style="max-height:140px"></div><div class="row"><input id="${id}i" maxlength="200" placeholder="Say something"><button class="g" id="${id}b">Send</button></div>`}
 function wireChat(id,fn){const f=()=>{const v=$('#'+id+'i').value.trim();if(v){fn(v);$('#'+id+'i').value=''}};$('#'+id+'b').onclick=f;$('#'+id+'i').onkeydown=e=>e.key=='Enter'&&f()}
 
 function route(){
   if(rm){rm.onclose=null;rm.close();rm=null}
+  if(wl){wl.close();wl=null}
   const h=location.hash.slice(1);
-  h.startsWith('r')?game(h):lobby();
+  h=='wall'?wall():h.startsWith('r')?game(h):lobby();
 }
 function lobby(){
   app.innerHTML=`<h1>Dystopia</h1><p class="sub">Playing as <span class="me">${esc(nm)}</span>. Top 100 by chess rating.</p>
-  <button id="new">New chess game</button>
+  <div class="row"><button id="new">New chess game</button><button class="g" id="wl">The Wall</button></div>
   <div class="box lb" id="lb" style="max-height:300px"></div>${chatBar('gc')}`;
+  $('#wl').onclick=()=>location.hash='wall';
   $('#new').onclick=()=>location.hash='r'+Math.random().toString(36).slice(2,7);
   wireChat('gc',x=>send(hub,{t:'chat',x}));drawLb();drawChat('#gc',hchat);
 }
@@ -117,6 +129,32 @@ $('#app').addEventListener('click',e=>{
     if(m){ch.undo();send(rm,{t:'move',m:{from:sel,to:sq,promotion:'q'}});sel=null;return}}
   sel=p&&p.color==seat?sq:null;draw();
 });
+let wl,pc=5,nx=0,cvx,z=2,au,tm;
+const PAL=['#1a1230','#ffffff','#c8c3d6','#6b6580','#2b2540','#ff2e6e','#ff8a3d','#e8b94a','#f6e45a','#7ee07a','#2fa86a','#39e6ff','#3f7bff','#7a4dff','#c14dff','#ff9ad5'];
+const dot=(x,y,c)=>{cvx.fillStyle=PAL[c];cvx.fillRect(x,y,1,1)};
+function wall(){
+  app.innerHTML=`<h1>The Wall</h1><div class="st" id="st"></div><div class="row"><button class="g" id="bk">Lobby</button><button class="g" id="zm">Zoom</button></div><div id="pal"></div><div id="wv"><canvas id="cv" width="256" height="256" style="width:${z*100}%"></canvas></div>`;
+  const cv=$('#cv');cvx=cv.getContext('2d');cvx.fillStyle=PAL[0];cvx.fillRect(0,0,256,256);
+  $('#pal').innerHTML=PAL.map((c,i)=>`<i data-c="${i}" style="background:${c}" class="${i==pc?'on':''}"></i>`).join('');
+  $('#pal').onclick=e=>{const i=e.target.dataset.c;if(i===undefined)return;pc=+i;document.querySelectorAll('#pal i').forEach(x=>x.classList.toggle('on',x.dataset.c==pc))};
+  $('#bk').onclick=()=>location.hash='';
+  $('#zm').onclick=()=>{z=z>=8?1:z*2;cv.style.width=z*100+'%'};
+  cv.onclick=e=>{if(Date.now()<nx)return;const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*256),y=Math.floor((e.clientY-r.top)/r.height*256);
+    send(wl,{x,y,c:pc,token:tk});dot(x,y,pc);nx=Date.now()+5000};
+  wl=wsu('/ws/wall');wl.binaryType='arraybuffer';
+  wl.onmessage=e=>{if(typeof e.data!='string'){const b=new Uint8Array(e.data);for(let i=0;i<b.length;i++)if(b[i])dot(i&255,i>>8,b[i])}
+    else{const m=JSON.parse(e.data);if(m.t=='p')dot(m.x,m.y,m.c);else if(m.t=='cd')nx=Date.now()+m.ms}};
+  const iv=setInterval(()=>{const st=$('#st');if(!st||!wl){clearInterval(iv);return}const w=Math.ceil((nx-Date.now())/1000);st.textContent=w>0?`Next pixel in ${w}s`:'Ready. Tap a pixel to paint.'},250);
+}
+function tone(fr,t,d,ty,v){const o=au.createOscillator(),g=au.createGain();o.type=ty;o.frequency.value=fr;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(au.destination);o.start(t);o.stop(t+d)}
+function music(on){
+  $('#mu').textContent=on?'Music: on':'Music: off';
+  if(!on){clearInterval(tm);tm=null;return}
+  au=au||new AudioContext();au.resume();
+  const N=[57,60,64,60,55,59,62,59,53,57,60,57,52,55,59,55],f=m=>440*2**((m-69)/12);let i=0;
+  tm=setInterval(()=>{const t=au.currentTime+.05,n=N[i%16];tone(f(n),t,.22,'square',.035);if(i%4==0)tone(f(n-24),t,.9,'triangle',.07);i++},210);
+}
+$('#mu').onclick=()=>music(!tm);
 addEventListener('hashchange',()=>nm&&hub&&hub.readyState==1&&route());
 nm&&localStorage.nm?connect():gate();
 </script></body></html>
